@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Tool SunWin AI</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #fff;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+    }
+
+    iframe {
+      width: 100vw;
+      height: 100vh;
+      border: none;
+    }
+
+    #robotContainer {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      z-index: 9999;
+      cursor: move;
+    }
+
+    /* Xoay ngang cả cụm robot + khung chữ */
+    #robotInner {
+      display: flex;
+      align-items: center;
+      transform: rotate(90deg);
+    }
+
+    #robotIcon {
+      width: 100px;
+      height: 100px;
+      margin-right: 8px;
+      pointer-events: none;
+      transition: all 0.5s ease;
+    }
+
+    #robotText {
+      background: #fff;
+      color: #000;
+      padding: 10px 14px;
+      border-radius: 16px;
+      font-size: 15px;
+      line-height: 1.5;
+      box-shadow: 0 0 12px rgba(0,0,0,.4);
+      white-space: nowrap;
+      max-width: 260px;
+      position: relative;
+    }
+
+    .tai {
+      color: hotpink;
+      font-weight: bold;
+    }
+
+    .xiu {
+      color: deepskyblue;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <iframe src="https://web.sunwin.pro/?affId=Sunwin"></iframe>
+
+  <div id="robotContainer">
+    <div id="robotInner">
+      <img id="robotIcon" src="https://iqai.com/_next/image?url=/gifs/home/robotics.gif&w=828&q=75" alt="Robot" />
+      <div id="robotText">
+        <div id="line1"><strong>Tool SunWin AI</strong></div>
+        <div id="line2">Đang kết nối...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "http://hotrotaixiu.fun/api.php?source=sunwin";
+    const line1 = document.getElementById("line1");
+    const line2 = document.getElementById("line2");
+    const robotIcon = document.getElementById("robotIcon");
+    const robot = document.getElementById("robotContainer");
+
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+
+    function aiDuDoan(pattern) {
+      const recent = pattern.slice(-20);
+      let tai = 0, xiu = 0;
+      for (let i = 0; i < 250; i++) {
+        const pick = recent[Math.floor(Math.random() * recent.length)];
+        if (pick === 'T') tai++;
+        else if (pick === 'X') xiu++;
+      }
+      return tai >= xiu ? "Tài" : "Xỉu";
+    }
+
+    // Kéo thả robot + lưu vị trí
+    let isDragging = false, offsetX = 0, offsetY = 0;
+
+    function saveRobotPos() {
+      localStorage.setItem("robotPos", JSON.stringify({ left: robot.style.left, top: robot.style.top }));
+    }
+
+    robot.addEventListener("mousedown", e => {
+      isDragging = true;
+      const rect = robot.getBoundingClientRect();
+      offsetX = e.clientX - rect.left;
+      offsetY = e.clientY - rect.top;
+      robot.style.transform = 'none';
+    });
+
+    document.addEventListener("mousemove", e => {
+      if (isDragging) {
+        robot.style.left = e.clientX - offsetX + "px";
+        robot.style.top = e.clientY - offsetY + "px";
+      }
+    });
+
+    document.addEventListener("mouseup", () => {
+      if (isDragging) saveRobotPos();
+      isDragging = false;
+    });
+
+    robot.addEventListener("touchstart", e => {
+      isDragging = true;
+      const touch = e.touches[0];
+      const rect = robot.getBoundingClientRect();
+      offsetX = touch.clientX - rect.left;
+      offsetY = touch.clientY - rect.top;
+      robot.style.transform = 'none';
+      e.preventDefault();
+    });
+
+    document.addEventListener("touchmove", e => {
+      if (isDragging) {
+        const touch = e.touches[0];
+        robot.style.left = touch.clientX - offsetX + "px";
+        robot.style.top = touch.clientY - offsetY + "px";
+        e.preventDefault();
+      }
+    });
+
+    document.addEventListener("touchend", () => {
+      if (isDragging) saveRobotPos();
+      isDragging = false;
+    });
+
+    window.addEventListener("load", () => {
+      const pos = JSON.parse(localStorage.getItem("robotPos"));
+      if (pos) {
+        robot.style.left = pos.left;
+        robot.style.top = pos.top;
+        robot.style.transform = "none";
+      }
+    });
+
+    async function fetchAPI() {
+      try {
+        const res = await fetch(API_URL);
+        if (!res.ok) throw new Error("Lỗi kết nối API");
+        return await res.json();
+      } catch (err) {
+        console.error("Lỗi API:", err);
+        return null;
+      }
+    }
+
+    async function startBotCycle() {
+      line1.innerHTML = `<strong>🔍 Đang lấy dữ liệu...</strong>`;
+      line2.innerHTML = ``;
+
+      const data = await fetchAPI();
+      if (!data) {
+        line2.innerHTML = `Đợi tí nhé...`;
+        await wait(8000);
+        return startBotCycle();
+      }
+
+      const phien = data.Phien || data.phien;
+      const ket_qua = data.Ket_qua || data.ket_qua;
+      const pattern = data.Pattern || data.pattern || "";
+
+      const prediction = aiDuDoan(pattern);
+      const colorClass = prediction === "Tài" ? "tai" : "xiu";
+
+      line1.innerHTML = `<strong>Phiên : ${phien + 1}</strong>`;
+      line2.innerHTML = `<strong>Dự Đoán : <span class="${colorClass}">${prediction}</span></strong>`;
+
+      let nextData, retries = 0;
+      while (retries < 50) {
+        await wait(2000);
+        nextData = await fetchAPI();
+        if (nextData && (nextData.Phien || nextData.phien) > phien) break;
+        retries++;
+      }
+
+      if (!nextData) {
+        line1.innerHTML = `⚠️ Không lấy được kết quả`;
+        await wait(8000);
+        return startBotCycle();
+      }
+
+      const result = (nextData.Ket_qua || nextData.ket_qua).includes("Tài") ? "Tài" : "Xỉu";
+      const success = prediction === result;
+
+      if (success) {
+        robotIcon.src = "https://media.tenor.com/zYVnD2Vx6y4AAAAC/lick.gif";
+        line1.innerHTML = `😋 Húp chưa!`;
+      } else {
+        robotIcon.src = "https://iqai.com/_next/image?url=/gifs/home/robotics.gif&w=828&q=75";
+        line1.innerHTML = `😢 Xin lỗi cưn`;
+      }
+      line2.innerHTML = `<strong>Kết quả: <span class="${result === "Tài" ? "tai" : "xiu"}">${result}</span></strong>`;
+
+      await wait(8000);
+      robotIcon.src = "https://iqai.com/_next/image?url=/gifs/home/robotics.gif&w=828&q=75";
+      startBotCycle();
+    }
+
+    startBotCycle();
+  </script>
+</body>
+</html>
